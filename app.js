@@ -599,14 +599,45 @@ async function restoreLatestDraft(lawName,currentText){
   return new Date(result.savedAt||Date.now()).toLocaleString("ko-KR");
 }
 
+function comparableLawName(value){
+  return String(value||"")
+    .replace(/\.(hwp|hwpx|txt)$/ig,"")
+    .replace(/\[[^\]]*\]/g,"")
+    .replace(/\(\s*\d+\s*\)/g,"")
+    .replace(/\d{4}[.\-년]\s*\d{1,2}[.\-월]\s*\d{1,2}일?/g,"")
+    .replace(/[^\p{L}\p{N}]/gu,"")
+    .toLowerCase();
+}
+
+async function lookupKupaHistory(lawName){
+  try{
+    if(!kupaData)kupaData=await fetchKupaDocuments();
+    const target=comparableLawName(lawName);
+    if(!target)return[];
+    const match=(kupaData.documents||[]).find(document=>{
+      const names=[document.name,document.short_name].filter(Boolean).map(comparableLawName);
+      return names.some(name=>name===target||(name.length>=6&&(name.includes(target)||target.includes(name))));
+    });
+    return Array.isArray(match?.revisionHistory)?match.revisionHistory.map(item=>({...item})):[];
+  }catch(_){
+    return[];
+  }
+}
+
 async function loadCurrentText(text,lawName,sourceDescription,metadata={}){
   text=joinHeadingAndFirstParagraph(clean(text));
   const parsed=articles(text);
   if(!parsed.length)throw Error("‘제○조’ 형식의 조문을 찾지 못했습니다.");
+  let revisionHistory=Array.isArray(metadata.revisionHistory)?metadata.revisionHistory.map(item=>({...item})):[];
+  let historyAutomaticallyMatched=false;
+  if(!revisionHistory.length){
+    revisionHistory=await lookupKupaHistory(lawName);
+    historyAutomaticallyMatched=revisionHistory.length>0;
+  }
   $("#current").value=$("#revised").value=text;
   draftBuffer=text;
   $("#lawName").value=lawName;
-  currentRevisionHistory=Array.isArray(metadata.revisionHistory)?metadata.revisionHistory.map(item=>({...item})):[];
+  currentRevisionHistory=revisionHistory;
   $("#lawName").disabled=false;
   $("#revised").disabled=false;
   $("#reset").disabled=false;
@@ -619,7 +650,7 @@ async function loadCurrentText(text,lawName,sourceDescription,metadata={}){
   const extras=[law.hasAddenda?"부칙":"",parsed.some(x=>x.section==="preamble")?"전문":""].filter(Boolean);
   $("#status").textContent=restored
     ?`${sourceDescription}에서 현행 ${parsed.filter(x=>x.key!=="전문").length}개 조문과 개정연혁 ${currentRevisionHistory.length}건을 불러오고, 최신 개정안 ${restored}을 자동 복원했습니다.`
-    :`${sourceDescription}에서 ${parsed.filter(x=>x.key!=="전문").length}개 조문을 불러왔습니다.${currentRevisionHistory.length?` 개정연혁 ${currentRevisionHistory.length}건도 연결했습니다.`:""}${extras.length?` ${extras.join("과 ")}도 인식했습니다.`:""}`;
+    :`${sourceDescription}에서 ${parsed.filter(x=>x.key!=="전문").length}개 조문을 불러왔습니다.${currentRevisionHistory.length?` 개정연혁 ${currentRevisionHistory.length}건도 ${historyAutomaticallyMatched?"규정명으로 KUPA에서 자동 연결":"연결"}했습니다.`:""}${extras.length?` ${extras.join("과 ")}도 인식했습니다.`:""}`;
   applied=[];appliedDraft="";
   $("#revisionType").textContent="판정 대기";$("#revisionType").classList.remove("full");
   renderCounts();
@@ -809,7 +840,8 @@ $("#downloadComparison").onclick=async()=>{try{
 }catch(e){$("#status").textContent=`저장 실패: ${e.message}`}};
 $("#downloadRule").onclick=async()=>{try{
   const name=$("#lawName").value||"자치규칙";
-  await saveTemplateHwp("rule",`${name}_개정규정.hwp`,{
+  const dateSuffix=$("#proposalDate").value?`_${$("#proposalDate").value.replaceAll("-","")}`:"";
+  await saveTemplateHwp("rule",`${name}_개정규정${dateSuffix}.hwp`,{
     name,
     source:appliedDraft||$("#revised").value,
     revisionHistory:currentRevisionHistory,

@@ -136,7 +136,7 @@ function articleNumber(value){
   return match?{major:Number(match[1]),minor:Number(match[2]||0),label:`${Number(match[1])}${match[2]?`의${Number(match[2])}`:""}`}:null;
 }
 
-function tocText(source){
+function tocLines(source){
   const rawLines=String(source||"").split(/\r?\n/),nodes=[],articles=[];
   rawLines.forEach((raw,index)=>{
     const line=raw.trim();
@@ -151,16 +151,23 @@ function tocText(source){
     if(/^부\s*칙(?:\s|\(|【|〈|<|$)/.test(line))nodes.push({index,level:1,label:line,indent:""});
   });
   const output=nodes.map((node,nodeIndex)=>{
-    if(node.label==="전문"||/^부\s*칙/.test(node.label))return node.indent+node.label;
+    const marginLevel=Math.max(0,node.level-2);
+    if(node.label==="전문"||/^부\s*칙/.test(node.label))return{text:node.label,distribute:false,marginLevel};
     const nextBoundary=nodes.slice(nodeIndex+1).find(candidate=>candidate.level>0&&candidate.level<=node.level);
     const scoped=articles.filter(article=>article.index>node.index&&(!nextBoundary||article.index<nextBoundary.index));
-    if(!scoped.length)return node.indent+node.label;
+    if(!scoped.length)return{text:node.label,distribute:false,marginLevel};
     const range=scoped.length===1?scoped[0].label:`${scoped[0].label}~${scoped.at(-1).label}`;
-    const prefix=node.indent+node.label+" ";
-    const leader="·".repeat(Math.max(6,62-[...prefix].length-[...range].length));
-    return`${prefix}${leader} ${range}`;
+    const prefix=node.label+" ";
+    const font="bold 10pt Batang";
+    // 나눔 정렬이 남는 폭을 균등하게 배분하므로, 셀 전체 폭보다 약간
+    // 짧게 계산해 긴 제목에서도 줄바꿈 없이 오른쪽 범위를 맞춘다.
+    const targetWidth=marginLevel?470:490;
+    const fixedWidth=measureTextWidth(font,`${prefix} ${range}`);
+    const hyphenWidth=Math.max(2,measureTextWidth(font,"-"));
+    const leaderCount=Math.max(8,Math.min(90,Math.floor((targetWidth-fixedWidth)/hyphenWidth)));
+    return{text:`${prefix}${"-".repeat(leaderCount)} ${range}`,distribute:true,marginLevel};
   });
-  return(output.length?output:["목차"]).join("\n");
+  return output.length?output:[{text:"목차",distribute:false,marginLevel:0}];
 }
 
 function ruleLineFormat(line){
@@ -174,6 +181,31 @@ function ruleParagraphFormat(line){
   const format={alignment:"justify",lineSpacing:200,lineSpacingType:"Percent"};
   if(/^\d+\.\s*/.test(line))format.marginLeft=529;
   return format;
+}
+
+function compactRuleSource(source){
+  const input=String(source||"").replace(/\r\n?/g,"\n").split("\n"),output=[];
+  const headingOnly=/^(제\s*\d+\s*조(?:의\s*\d+)?\s*(?:\([^)\n]+\)|【[^】\n]+】))\s*$/;
+  const structural=/^(?:전\s*문|부\s*칙(?:\s|\(|【|〈|<|$)|제\s*\d+\s*(?:편|장|절|관|조))/;
+  for(let index=0;index<input.length;index++){
+    const line=input[index].trim(),heading=headingOnly.exec(line);
+    if(!heading){output.push(line);continue}
+    let next=index+1;
+    while(next<input.length&&!input[next].trim())next++;
+    const firstBody=input[next]?.trim()||"";
+    if(firstBody&&!structural.test(firstBody)){
+      output.push(`${heading[1]} ${firstBody}`);
+      index=next;
+    }else{
+      output.push(line);
+    }
+  }
+  return output.join("\n");
+}
+
+function articleHeadingLength(line){
+  const match=/^(제\s*\d+\s*조(?:의\s*\d+)?)(?:\s*(\([^)\n]+\)|【[^】\n]+】))?/.exec(String(line||""));
+  return match?match[0].length:0;
 }
 
 async function exportRule(data){
@@ -203,12 +235,22 @@ async function exportRule(data){
       doc.applyParaFormatInCell(0,4,0,0,0,JSON.stringify({alignment:"right",lineSpacing:160,lineSpacingType:"Percent"}));
       doc.applyParaFormatInCell(0,4,0,2,0,JSON.stringify({alignment:"right",lineSpacing:160,lineSpacingType:"Percent"}));
       clearCell(doc,6,0,0);
-      doc.insertTextInCell(0,6,0,0,0,0,tocText(data.source));
+      const toc=tocLines(data.source);
+      toc.forEach((item,index)=>{
+        if(item.text)doc.insertTextInCell(0,6,0,0,index,0,item.text);
+        if(index<toc.length-1)doc.splitParagraphInCell(0,6,0,0,index,item.text.length);
+      });
+      toc.forEach((item,index)=>doc.applyParaFormatInCell(0,6,0,0,index,JSON.stringify({
+        alignment:item.distribute?"distribute":"left",
+        lineSpacing:180,
+        lineSpacingType:"Percent",
+        marginLeft:item.marginLevel*1000,
+        marginRight:0,
+        keepLines:true,
+        singleLine:true
+      })));
       for(let index=33;index>=9;index--)doc.deleteParagraph(0,index);
-      const compactSource=String(data.source||"").replace(
-        /(제\s*\d+\s*조(?:의\s*\d+)?\s*(?:\([^)\n]+\)|【[^】\n]+】))[ \t]*\r?\n[ \t]*(?=①)/g,
-        "$1 "
-      );
+      const compactSource=compactRuleSource(data.source);
       const lines=compactSource.split(/\r?\n/).map(line=>line.trim());
       while(lines.length&&(!lines[0]||lines[0]===String(data.name||"").trim()))lines.shift();
       for(const line of [...lines].reverse()){
@@ -216,6 +258,8 @@ async function exportRule(data){
         if(line)doc.insertText(0,8,0,line);
         if(line){
           doc.applyCharFormat(0,8,0,line.length,JSON.stringify(ruleLineFormat(line)));
+          const headingLength=articleHeadingLength(line);
+          if(headingLength)doc.applyCharFormat(0,8,0,headingLength,JSON.stringify({fontSize:1000,bold:true}));
           doc.applyParaFormat(0,8,JSON.stringify(ruleParagraphFormat(line)));
         }
       }
