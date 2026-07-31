@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#862633">
+  <title>행정학과 자치규칙편집기</title>
+  <link rel="stylesheet" href="styles.css?v=20260731-34">
+  <link rel="stylesheet" href="overrides.css?v=20260731-34">
+</head>
+<body>
+  <div class="service-strip"><div class="site-width strip-inner"><span><i></i>이 편집기는 고려대학교 행정학과 학생회의 공식 서비스가 아닙니다</span><button id="help">사용안내</button></div></div>
+  <header><div class="site-width header-inner"><div class="mark">행</div><div class="brand"><b>행정학과 자치규칙편집기</b><small>PUBLIC ADMINISTRATION BYLAW EDITOR</small></div><span class="saved">● 브라우저에서 실행 중</span></div></header>
+  <nav><div class="site-width nav-inner"><button class="active" data-go="load">규정 불러오기</button><button data-go="edit">개정안 작성</button><button data-go="inspection">조문검사</button><button data-go="amendment">개정문</button><button data-go="comparison">신·구조문대비표</button></div></nav>
+
+  <main class="site-width">
+    <section class="workbar document-status">
+      <div><label>편집 중인 규정</label><input id="lawName" placeholder="현행 규정을 먼저 불러오십시오" disabled><p id="status">HWP·HWPX·TXT 형식의 현행 규정을 불러오십시오.</p></div>
+    </section>
+
+    <section class="workspace-page load-page" id="load" data-page="load">
+      <div class="page-heading"><div><h1>규정 불러오기</h1><p>PC의 문서 또는 자치법제센터에서 현행 규정을 선택하십시오.</p></div></div>
+      <div class="actions">
+        <label class="button primary">현행 규정 불러오기<input id="fileInput" type="file" accept=".hwp,.hwpx,.txt" hidden></label>
+        <button class="button kupa-button" id="openKupa" type="button">자치법제센터에서 불러오기</button>
+      </div>
+    </section>
+
+    <section class="workspace-page edit-toolbar" data-page="edit" hidden>
+      <div><h1>개정안 작성</h1><p>현행과 개정안을 나란히 확인하고 변경 내용을 반영하십시오.</p></div>
+      <div class="actions"><label class="button">개정안 불러오기<input id="draftFileInput" type="file" accept=".hwp,.hwpx,.txt" hidden disabled></label><button class="button" id="reset" disabled>개정안 초기화</button><button class="button primary" id="applyChanges" disabled>개정내용 반영</button></div>
+    </section>
+
+    <section class="editor-grid workspace-page" id="edit" data-page="edit" hidden>
+      <article class="panel">
+        <div class="panel-head"><div><b>현행 규정</b><small>불러온 원문 · 수정 불가</small></div><em id="oldCount">0개 조문</em></div>
+        <textarea id="current" readonly spellcheck="false"></textarea>
+      </article>
+      <article class="panel draft">
+        <div class="panel-head"><div><b>개정 규정안</b><small>현행 규정을 바탕으로 직접 수정하십시오</small></div><div class="draft-stats"><em id="revisionType">판정 대기</em><em id="changeCount">0개 변경</em></div></div>
+        <textarea id="revised" spellcheck="false" disabled placeholder="현행 규정을 불러오면 개정할 수 있습니다."></textarea>
+        <div class="suggestion-bar" id="suggestionBar" hidden>
+          <div><span id="suggestionArticle">현재 조문 추천</span><p id="suggestionText"></p><small id="suggestionSource"></small></div>
+          <button id="acceptSuggestion" type="button">Tab로 반영</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="inspection workspace-page" id="inspection" data-page="inspection" hidden>
+      <div class="inspection-head"><div><h2>조문검사</h2><p>검사항목과 대상을 선택한 뒤 개정안을 점검하십시오.</p></div><div class="inspection-actions"><button class="button small" id="downloadInspection" type="button" disabled>목록 저장(.csv)</button><button class="button primary" id="runInspection" type="button" disabled>검사</button></div></div>
+      <div class="inspection-controls">
+        <fieldset><legend>검사항목</legend>
+          <label><input type="checkbox" name="inspectionType" value="number" checked> 조문번호</label>
+          <label><input type="checkbox" name="inspectionType" value="spacing" checked> 띄어쓰기</label>
+          <label><input type="checkbox" name="inspectionType" value="citation" checked> 인용조문</label>
+          <label><input type="checkbox" name="inspectionType" value="order"> 체계순서</label>
+          <label><input type="checkbox" name="inspectionType" value="abbreviation"> 단축용어</label>
+        </fieldset>
+        <fieldset><legend>검사대상</legend>
+          <label><input type="radio" name="inspectionSource" value="revised" checked> 개정안</label>
+          <label><input type="radio" name="inspectionSource" value="current"> 현행</label>
+          <span class="field-divider"></span>
+          <label><input type="checkbox" name="inspectionSection" value="main" checked> 본칙</label>
+          <label><input type="checkbox" name="inspectionSection" value="addenda" checked> 부칙</label>
+        </fieldset>
+      </div>
+      <div class="inspection-summary"><b id="inspectionSummary">검사를 실행하지 않았습니다.</b><span>결과를 누르면 해당 조문으로 이동합니다.</span></div>
+      <div class="inspection-table-wrap"><table class="inspection-table"><thead><tr><th>번호</th><th>검사항목</th><th>대상조문</th><th>검토결과</th></tr></thead><tbody id="inspectionBody"><tr><td colspan="4">현행 규정을 불러온 뒤 검사를 실행하십시오.</td></tr></tbody></table></div>
+    </section>
+
+    <section class="proposal-meta workspace-page" data-page="edit" hidden>
+      <h2>개정안 문서 정보</h2>
+      <div class="meta-grid">
+        <label>발의연월일<input id="proposalDate" type="date"></label>
+        <label>발의자<input id="proposer" placeholder="발의자 성명 또는 기구명"></label>
+        <label class="wide">제안이유<textarea id="proposalReason" placeholder="개정안을 제안하는 이유를 입력하십시오."></textarea></label>
+        <label class="wide">주요 내용<textarea id="proposalSummary" placeholder="가. 주요 변경 사항&#10;나. 그 밖의 변경 사항"></textarea></label>
+      </div>
+    </section>
+
+    <section class="results workspace-page" id="result" data-page="result" hidden>
+      <div class="result-head"><div class="result-title"><b id="resultTitle">개정문</b><span id="tabCount">0개 변경</span></div><div class="download-group"><button class="button small" id="downloadProposal">개정안 HWP</button><button class="button small" id="downloadComparison">대비표 HWP</button><button class="button small" id="downloadRule">개정 규정 HWP</button></div></div>
+      <pre id="amendment"></pre>
+      <div id="comparison" hidden><table><thead><tr><th>현 행</th><th>개 정 안</th></tr></thead><tbody id="compareBody"></tbody></table></div>
+    </section>
+  </main>
+  <footer><div class="site-width">작성 결과는 참고용입니다. 의결·공포 전 조문 번호와 부칙을 반드시 확인하십시오.</div></footer>
+  <dialog id="kupaDialog" class="kupa-dialog">
+    <div class="dialog-head"><div><h2>자치법제센터 현행 규정 불러오기</h2><p>자치법제센터에 수록된 규정을 선택하면 현행 조문 전체를 편집기에 불러옵니다.</p></div><button id="closeKupa" type="button" aria-label="닫기">닫기</button></div>
+    <label class="kupa-search">규정 검색<input id="kupaSearch" type="search" placeholder="규정명 또는 문서번호"></label>
+    <p id="kupaSource" class="kupa-source">자치법제센터 규정 목록을 읽는 중입니다.</p>
+    <div id="kupaList" class="kupa-list" role="list"></div>
+  </dialog>
+  <dialog id="guide"><button id="closeGuide">닫기</button><h2>사용 방법</h2><ol><li>상단 ‘규정 불러오기’ 탭에서 현행 문서를 선택합니다.</li><li>‘개정안 작성’ 탭에서 직접 수정하거나 별도의 개정안 파일을 불러옵니다.</li><li>조문 안에 커서를 두면 자치법제센터 유사 규정이 회색 글씨로 추천되며 Tab으로 반영할 수 있습니다.</li><li>‘조문검사’ 탭에서 검사 항목과 본칙·부칙을 선택하여 오류를 점검합니다.</li><li>‘개정내용 반영’을 누른 뒤 개정문과 신ㆍ구조문대비표를 각각의 탭에서 확인합니다.</li></ol><p>HWP는 포함된 rhwp 엔진이 브라우저에서 직접 읽고 쓰며, 다운로드 결과는 첨부 별지 원본 HWP를 직접 수정한 파일입니다.</p></dialog>
+  <script src="vendor/jszip.min.js?v=3.10.1"></script>
+  <script type="module" src="rhwp-bridge.js?v=20260731-34"></script>
+  <script src="app.js?v=20260731-34"></script>
+</body>
+</html>
